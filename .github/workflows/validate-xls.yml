@@ -1,0 +1,33 @@
+name: Validate XLS sheet title collisions
+on:
+  push:
+    branches: [validation/xls-sheet-titles]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 4b53eb1f0c6e2b961a1ed6310c3b8421b9be9051
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - run: pip install -e '.[all]' -r tests/requirements.txt tox ruff
+      - name: Reproduce sanitized sheet title collisions
+        run: |
+          git restore --source=b5181e1f0932b1ef7d424a9a91de2af896162047 -- src/tablib/formats/_xls.py
+          set +e
+          pytest tests/test_tablib.py -k test_xls_book_colliding_sheet_titles > baseline.log 2>&1
+          status=$?
+          set -e
+          cat baseline.log
+          test "$status" -ne 0
+          grep -q 'duplicate worksheet name' baseline.log
+          git restore --source=4b53eb1f0c6e2b961a1ed6310c3b8421b9be9051 -- src/tablib/formats/_xls.py
+      - name: Full test suite and lint
+        run: |
+          tox -e py,lint
